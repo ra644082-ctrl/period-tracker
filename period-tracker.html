@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="生理記録">
+<title>生理記録</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;600&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root {
+  --pink: #e8769a;
+  --pink-light: #fce9f0;
+  --pink-mid: #f5b8ce;
+  --pink-dark: #c45078;
+  --teal: #4db89a;
+  --teal-light: #e0f5ef;
+  --amber: #e8a74b;
+  --amber-light: #fdf3e3;
+  --bg: #fdf7f9;
+  --surface: #ffffff;
+  --text: #2d1f28;
+  --text-muted: #9a7f8a;
+  --border: rgba(232,118,154,0.15);
+  --radius: 18px;
+  --radius-sm: 12px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: var(--bg); font-family: 'Noto Sans JP', sans-serif; color: var(--text); }
+body { display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; min-height: 100vh; }
+
+.header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 20px 12px;
+  position: sticky; top: 0; z-index: 100;
+}
+.header-top { display: flex; align-items: center; justify-content: space-between; }
+.app-name { font-family: 'DM Serif Display', serif; font-size: 22px; color: var(--pink-dark); }
+.cycle-badge { background: var(--pink-light); color: var(--pink-dark); font-size: 12px; padding: 4px 12px; border-radius: 20px; font-weight: 500; }
+
+.nav { display: flex; background: var(--surface); border-top: 1px solid var(--border); position: sticky; bottom: 0; z-index: 100; }
+.nav-btn { flex: 1; padding: 12px 0 16px; border: none; background: none; cursor: pointer; font-size: 10px; color: var(--text-muted); font-family: 'Noto Sans JP', sans-serif; display: flex; flex-direction: column; align-items: center; gap: 4px; transition: color 0.2s; }
+.nav-btn.active { color: var(--pink); }
+.nav-btn svg { width: 22px; height: 22px; stroke-width: 1.8; }
+
+.main { flex: 1; overflow-y: auto; padding: 16px; }
+.section { display: none; }
+.section.active { display: block; }
+
+/* Calendar */
+.cal-nav-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.cal-arrow { background: none; border: 1px solid var(--border); width: 36px; height: 36px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 18px; }
+.cal-month { font-size: 17px; font-weight: 500; }
+.cal-mode-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.mode-btn { flex: 1; padding: 8px; border-radius: 20px; border: 1px solid var(--border); background: none; cursor: pointer; font-size: 12px; font-family: 'Noto Sans JP', sans-serif; color: var(--text-muted); transition: all 0.15s; }
+.mode-btn.active { background: var(--pink); color: white; border-color: var(--pink); font-weight: 500; }
+.cal-days-header { display: grid; grid-template-columns: repeat(7,1fr); margin-bottom: 6px; }
+.cal-day-name { text-align: center; font-size: 11px; color: var(--text-muted); padding: 4px 0; }
+.cal-grid { display: grid; grid-template-columns: repeat(7,1fr); gap: 3px; }
+.cal-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; border-radius: 50%; cursor: pointer; position: relative; transition: all 0.12s; user-select: none; }
+.cal-cell:active { transform: scale(0.9); }
+.cal-cell.period { background: var(--pink); color: white; font-weight: 500; }
+.cal-cell.period-pred { background: var(--pink-light); color: var(--pink-dark); border: 1.5px dashed var(--pink-mid); }
+.cal-cell.ovulation { background: var(--teal); color: white; }
+.cal-cell.fertile { background: var(--teal-light); color: #2d6b58; }
+.cal-cell.today { outline: 2px solid var(--pink); outline-offset: 1px; font-weight: 600; }
+.cal-cell.empty { cursor: default; }
+.cal-cell.selecting { background: var(--pink-mid) !important; color: white !important; }
+.cal-cell .cdot { width: 4px; height: 4px; background: var(--amber); border-radius: 50%; position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%); }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.leg { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-muted); }
+.leg-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+
+/* Modal overlay */
+.overlay { position: fixed; inset: 0; background: rgba(45,31,40,0.4); z-index: 200; display: flex; align-items: flex-end; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+.overlay.open { opacity: 1; pointer-events: all; }
+.modal { background: var(--surface); border-radius: var(--radius) var(--radius) 0 0; width: 100%; max-width: 480px; max-height: 88vh; overflow-y: auto; padding: 20px; transform: translateY(30px); transition: transform 0.25s; }
+.overlay.open .modal { transform: translateY(0); }
+.modal-handle { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto 16px; }
+.modal-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.modal-date { font-size: 13px; color: var(--text-muted); margin-bottom: 16px; }
+.modal-close { position: absolute; top: 20px; right: 20px; background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-muted); }
+
+/* Selection bar */
+.sel-bar { background: var(--pink-light); border: 1px solid var(--pink-mid); border-radius: var(--radius-sm); padding: 10px 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
+.sel-bar-text { font-size: 13px; color: var(--pink-dark); font-weight: 500; }
+.sel-bar-actions { display: flex; gap: 8px; }
+.sel-bar-btn { padding: 6px 12px; border-radius: 20px; border: none; cursor: pointer; font-size: 12px; font-family: 'Noto Sans JP', sans-serif; font-weight: 500; }
+.sel-bar-confirm { background: var(--pink); color: white; }
+.sel-bar-cancel { background: var(--surface); color: var(--text-muted); border: 1px solid var(--border); }
+
+/* Cards */
+.card { background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); padding: 16px; margin-bottom: 12px; }
+.card-label { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; font-weight: 500; letter-spacing: 0.3px; }
+
+.big-toggle { width: 100%; padding: 14px; border-radius: var(--radius); border: none; cursor: pointer; font-size: 14px; font-weight: 600; font-family: 'Noto Sans JP', sans-serif; margin-bottom: 12px; transition: all 0.2s; }
+.big-toggle.off { background: var(--pink); color: white; }
+.big-toggle.on { background: var(--pink-light); color: var(--pink-dark); border: 1.5px solid var(--pink-mid); }
+.big-toggle:active { opacity: 0.85; transform: scale(0.98); }
+
+.flow-row { display: flex; gap: 8px; }
+.flow-btn { flex: 1; padding: 10px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: none; cursor: pointer; font-size: 13px; font-family: 'Noto Sans JP', sans-serif; color: var(--text-muted); transition: all 0.15s; }
+.flow-btn.sel { background: var(--pink); color: white; border-color: var(--pink); font-weight: 600; }
+
+.symptom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.symptom-chip { padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; font-size: 13px; font-family: 'Noto Sans JP', sans-serif; color: var(--text-muted); display: flex; align-items: center; gap: 8px; transition: all 0.15s; background: none; text-align: left; width: 100%; }
+.symptom-chip.sel { background: var(--pink-light); border-color: var(--pink-mid); color: var(--pink-dark); font-weight: 500; }
+.symptom-chip:active { transform: scale(0.97); }
+.chip-icon { font-size: 18px; flex-shrink: 0; }
+
+.mood-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.mood-chip { padding: 8px 14px; border-radius: 20px; border: 1px solid var(--border); cursor: pointer; font-size: 13px; font-family: 'Noto Sans JP', sans-serif; color: var(--text-muted); background: none; transition: all 0.15s; }
+.mood-chip.sel { background: var(--pink-light); border-color: var(--pink-mid); color: var(--pink-dark); }
+
+textarea { width: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; font-family: 'Noto Sans JP', sans-serif; color: var(--text); background: var(--bg); resize: none; min-height: 72px; outline: none; }
+textarea:focus { border-color: var(--pink-mid); }
+
+.save-btn { width: 100%; padding: 14px; border-radius: var(--radius); border: none; background: var(--pink); color: white; font-size: 15px; font-weight: 600; font-family: 'Noto Sans JP', sans-serif; cursor: pointer; margin-top: 4px; transition: all 0.2s; }
+.save-btn:active { opacity: 0.85; transform: scale(0.98); }
+.delete-btn { width: 100%; padding: 10px; border-radius: var(--radius); border: 1px solid #f09595; background: none; color: #a32d2d; font-size: 13px; font-family: 'Noto Sans JP', sans-serif; cursor: pointer; margin-top: 8px; }
+
+/* Stats */
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.stat-card { background: var(--surface); border-radius: var(--radius-sm); border: 1px solid var(--border); padding: 14px 10px; text-align: center; }
+.stat-val { font-size: 26px; font-weight: 600; color: var(--pink-dark); font-family: 'DM Serif Display', serif; }
+.stat-unit { font-size: 11px; color: var(--text-muted); }
+.pred-card { border-left: 3px solid var(--pink); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; padding: 12px 14px; background: var(--pink-light); margin-bottom: 10px; }
+.pred-card.teal { border-color: var(--teal); background: var(--teal-light); }
+.pred-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.pred-sub { font-size: 12px; color: var(--text-muted); }
+.countdown { display: inline-block; background: var(--pink); color: white; font-size: 11px; padding: 2px 9px; border-radius: 20px; margin-left: 6px; font-weight: 600; }
+.countdown.teal { background: var(--teal); }
+
+.timeline { padding-left: 20px; border-left: 2px solid var(--border); }
+.tl-item { position: relative; margin-bottom: 18px; }
+.tl-dot { position: absolute; left: -26px; width: 10px; height: 10px; border-radius: 50%; top: 3px; }
+.tl-head { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.tl-body { font-size: 12px; color: var(--text-muted); line-height: 1.6; }
+.tl-when { font-size: 11px; font-weight: 600; margin-left: 6px; padding: 1px 8px; border-radius: 20px; }
+
+.section-title { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 12px; }
+.history-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.history-date { font-size: 13px; font-weight: 500; }
+.tag { font-size: 11px; padding: 3px 10px; border-radius: 20px; background: var(--pink-light); color: var(--pink-dark); }
+
+.toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--text); color: white; padding: 10px 20px; border-radius: 20px; font-size: 13px; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 999; white-space: nowrap; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.empty-state { text-align: center; padding: 32px 20px; color: var(--text-muted); font-size: 13px; line-height: 1.8; }
+.empty-icon { font-size: 40px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <span class="app-name">🌸 生理記録</span>
+    <span class="cycle-badge" id="header-badge">記録を始めよう</span>
+  </div>
+</div>
+
+<div class="main">
+  <!-- Calendar -->
+  <div class="section active" id="sec-calendar">
+    <div class="cal-nav-row">
+      <button class="cal-arrow" onclick="changeMonth(-1)">‹</button>
+      <span class="cal-month" id="cal-label"></span>
+      <button class="cal-arrow" onclick="changeMonth(1)">›</button>
+    </div>
+    <div class="cal-mode-row">
+      <button class="mode-btn active" id="mode-view" onclick="setMode('view')">👆 タップで詳細</button>
+      <button class="mode-btn" id="mode-select" onclick="setMode('select')">✏️ 複数選択して記録</button>
+    </div>
+    <div id="sel-bar" style="display:none">
+      <div class="sel-bar">
+        <span class="sel-bar-text" id="sel-bar-text">0日選択中</span>
+        <div class="sel-bar-actions">
+          <button class="sel-bar-btn sel-bar-cancel" onclick="clearSelection()">クリア</button>
+          <button class="sel-bar-btn sel-bar-confirm" onclick="confirmSelection()">生理日として保存</button>
+        </div>
+      </div>
+    </div>
+    <div class="cal-days-header" id="cal-header"></div>
+    <div class="cal-grid" id="cal-grid"></div>
+    <div class="legend">
+      <div class="leg"><div class="leg-dot" style="background:var(--pink)"></div>生理中</div>
+      <div class="leg"><div class="leg-dot" style="background:var(--pink-light);border:1.5px dashed var(--pink-mid)"></div>予測</div>
+      <div class="leg"><div class="leg-dot" style="background:var(--teal)"></div>排卵日</div>
+      <div class="leg"><div class="leg-dot" style="background:var(--teal-light);border:1px solid var(--teal)"></div>妊娠可能期</div>
+    </div>
+  </div>
+
+  <!-- Record (today) -->
+  <div class="section" id="sec-record">
+    <button class="big-toggle off" id="period-toggle" onclick="togglePeriod(null)">
+      🩸 生理開始を記録する
+    </button>
+    <div class="card">
+      <div class="card-label">出血量</div>
+      <div class="flow-row" id="flow-row-today"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">症状（複数選択可）</div>
+      <div class="symptom-grid" id="symptom-grid-today"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">今の気分</div>
+      <div class="mood-grid" id="mood-grid-today"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">メモ</div>
+      <textarea id="note-today" placeholder="体調、気になることなど..."></textarea>
+    </div>
+    <button class="save-btn" onclick="saveRecord(null)">保存する</button>
+    <div id="history" style="margin-top:20px"></div>
+  </div>
+
+  <!-- Predict -->
+  <div class="section" id="sec-predict">
+    <div class="stat-grid">
+      <div class="stat-card"><div class="card-label">平均サイクル</div><div class="stat-val" id="s-cycle">—</div><div class="stat-unit">日</div></div>
+      <div class="stat-card"><div class="card-label">生理期間</div><div class="stat-val" id="s-dur">—</div><div class="stat-unit">日</div></div>
+      <div class="stat-card"><div class="card-label">記録回数</div><div class="stat-val" id="s-count">0</div><div class="stat-unit">回</div></div>
+    </div>
+    <div class="section-title">次回の予測</div>
+    <div id="pred-area"></div>
+    <div class="section-title" style="margin-top:20px">体調変化のタイムライン</div>
+    <div id="sym-pred"></div>
+  </div>
+</div>
+
+<nav class="nav">
+  <button class="nav-btn active" id="nav-calendar" onclick="switchTab('calendar')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+    カレンダー
+  </button>
+  <button class="nav-btn" id="nav-record" onclick="switchTab('record')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>
+    今日の記録
+  </button>
+  <button class="nav-btn" id="nav-predict" onclick="switchTab('predict')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    予測
+  </button>
+</nav>
+
+<!-- Day Detail Modal -->
+<div class="overlay" id="overlay" onclick="closeModal(event)">
+  <div class="modal" id="modal">
+    <div class="modal-handle"></div>
+    <button class="modal-close" onclick="closeModalDirect()">✕</button>
+    <div class="modal-title" id="modal-title"></div>
+    <div class="modal-date" id="modal-date"></div>
+    <button class="big-toggle off" id="modal-period-toggle" onclick="togglePeriod(currentModalKey)"></button>
+    <div class="card">
+      <div class="card-label">出血量</div>
+      <div class="flow-row" id="flow-row-modal"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">症状（複数選択可）</div>
+      <div class="symptom-grid" id="symptom-grid-modal"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">気分</div>
+      <div class="mood-grid" id="mood-grid-modal"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">メモ</div>
+      <textarea id="note-modal" placeholder="体調、気になることなど..."></textarea>
+    </div>
+    <button class="save-btn" onclick="saveRecord(currentModalKey)">保存する</button>
+    <button class="delete-btn" id="modal-delete-btn" onclick="deleteRecord(currentModalKey)">この日の記録を削除</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DAYS = ['日','月','火','水','木','金','土'];
+const SYMPTOMS = [
+  {id:'cramp',label:'生理痛',icon:'💢'},
+  {id:'headache',label:'頭痛',icon:'🤯'},
+  {id:'appetite',label:'食欲増加',icon:'🍫'},
+  {id:'bloat',label:'むくみ',icon:'💧'},
+  {id:'constipation',label:'便秘',icon:'😣'},
+  {id:'acne',label:'肌荒れ',icon:'✨'},
+  {id:'breast',label:'胸の張り',icon:'💗'},
+  {id:'tired',label:'疲れ・だるさ',icon:'😴'},
+  {id:'backache',label:'腰痛',icon:'🔙'},
+  {id:'moodswing',label:'気分の浮き沈み',icon:'🎢'},
+];
+const MOODS = ['😊 快調','😌 穏やか','😔 憂鬱','😠 イライラ','😴 眠い','🤢 だるい'];
+
+let state = {
+  cycles: [],
+  records: {},
+  currentMonth: new Date(),
+  today: new Date(),
+  calMode: 'view',
+  selectedDays: new Set(),
+};
+
+// For modal editing
+let currentModalKey = null;
+let modalSymptoms = [];
+let modalMood = null;
+let modalFlow = null;
+let todaySymptoms = [];
+let todayMood = null;
+let todayFlow = null;
+
+function dk(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function pk(k) { const [y,m,d]=k.split('-').map(Number); return new Date(y,m-1,d); }
+function fmtDate(k) {
+  const d = pk(k);
+  return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`;
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem('pt_v3');
+    if (raw) { const d=JSON.parse(raw); state.cycles=d.cycles||[]; state.records=d.records||{}; }
+  } catch(e) {}
+  syncTodayUI();
+  render();
+}
+function save() {
+  localStorage.setItem('pt_v3', JSON.stringify({cycles:state.cycles, records:state.records}));
+}
+
+function avgCycle() {
+  if (state.cycles.length < 2) return 28;
+  const s = [...state.cycles].sort((a,b)=>pk(a.start)-pk(b.start));
+  const diffs = [];
+  for (let i=1;i<s.length;i++) diffs.push((pk(s[i].start)-pk(s[i-1].start))/86400000);
+  return Math.round(diffs.reduce((a,b)=>a+b)/diffs.length);
+}
+function avgDur() {
+  const w = state.cycles.filter(c=>c.end);
+  if (!w.length) return 5;
+  return Math.round(w.map(c=>(pk(c.end)-pk(c.start))/86400000+1).reduce((a,b)=>a+b)/w.length);
+}
+function lastStart() {
+  if (!state.cycles.length) return null;
+  return pk([...state.cycles].sort((a,b)=>pk(b.start)-pk(a.start))[0].start);
+}
+function predictions() {
+  const last = lastStart();
+  if (!last) return null;
+  const cycle = avgCycle(), dur = avgDur();
+  const next = new Date(last.getTime()+cycle*86400000);
+  const period = Array.from({length:dur},(_,i)=>new Date(next.getTime()+i*86400000));
+  const ov = new Date(next.getTime()+(cycle-14)*86400000);
+  const fertile = Array.from({length:7},(_,i)=>new Date(ov.getTime()+(i-5)*86400000));
+  return {next, period, ov, fertile};
+}
+function isPeriod(d) { const r=state.records[dk(d)]; return r&&r.period; }
+
+// ---- RENDER ----
+function renderCalendar() {
+  const m = state.currentMonth;
+  const y = m.getFullYear(), mo = m.getMonth();
+  document.getElementById('cal-label').textContent = `${y}年${mo+1}月`;
+  document.getElementById('cal-header').innerHTML = DAYS.map(d=>`<div class="cal-day-name">${d}</div>`).join('');
+
+  const first = new Date(y,mo,1), last = new Date(y,mo+1,0);
+  const pred = predictions();
+  const predSet = pred ? new Set(pred.period.map(dk)) : new Set();
+  const fertSet = pred ? new Set(pred.fertile.map(dk)) : new Set();
+  const ovKey = pred ? dk(pred.ov) : null;
+  const todayKey = dk(state.today);
+
+  let html = '<div class="cal-cell empty"></div>'.repeat(first.getDay());
+  for (let d=1;d<=last.getDate();d++) {
+    const date = new Date(y,mo,d), k = dk(date);
+    const isP = isPeriod(date);
+    const isOv = k===ovKey && !isP;
+    const isF = fertSet.has(k)&&!isOv&&!isP;
+    const isPred = predSet.has(k)&&!isP;
+    const isToday = k===todayKey;
+    const isSel = state.selectedDays.has(k);
+    const rec = state.records[k];
+    let cls='cal-cell';
+    if(isSel) cls+=' selecting';
+    else if(isP) cls+=' period';
+    else if(isOv) cls+=' ovulation';
+    else if(isF) cls+=' fertile';
+    else if(isPred) cls+=' period-pred';
+    if(isToday) cls+=' today';
+    const dot = rec&&rec.symptoms&&rec.symptoms.length&&!isSel ? '<span class="cdot"></span>' : '';
+    html += `<div class="${cls}" onclick="handleDayTap('${k}')">${d}${dot}</div>`;
+  }
+  document.getElementById('cal-grid').innerHTML = html;
+
+  if (pred) {
+    const diff = Math.round((pred.next - state.today)/86400000);
+    document.getElementById('header-badge').textContent = diff>0?`次回まで${diff}日`:diff===0?'今日が予測日':`予測日から${Math.abs(diff)}日`;
+  }
+}
+
+function renderRecord() {
+  const k = dk(state.today);
+  const rec = state.records[k]||{};
+  const tog = document.getElementById('period-toggle');
+  tog.textContent = rec.period ? '✅ 生理中（タップで終了）' : '🩸 生理開始を記録する';
+  tog.className = 'big-toggle ' + (rec.period ? 'on' : 'off');
+
+  renderFlowRow('flow-row-today', todayFlow, 'setTodayFlow');
+  renderSymptomGrid('symptom-grid-today', todaySymptoms, 'toggleTodaySym');
+  renderMoodGrid('mood-grid-today', todayMood, 'setTodayMood');
+
+  const hist = document.getElementById('history');
+  const keys = Object.keys(state.records).filter(k=>state.records[k].period).sort().reverse().slice(0,6);
+  if (!keys.length) { hist.innerHTML=''; return; }
+  hist.innerHTML = `<div class="section-title">過去の記録</div>` + keys.map(k=>`
+    <div class="history-item">
+      <span class="history-date">${k}</span>
+      <span class="tag">生理日</span>
+    </div>`).join('');
+}
+
+function renderPredict() {
+  const pred = predictions();
+  document.getElementById('s-cycle').textContent = state.cycles.length>=2 ? avgCycle() : '—';
+  document.getElementById('s-dur').textContent = state.cycles.filter(c=>c.end).length ? avgDur() : '—';
+  document.getElementById('s-count').textContent = state.cycles.length;
+
+  const pa = document.getElementById('pred-area');
+  if (!pred) {
+    pa.innerHTML = `<div class="empty-state"><div class="empty-icon">🌸</div>生理開始日を記録すると<br>次回の予測が表示されます。</div>`;
+    document.getElementById('sym-pred').innerHTML = '';
+    return;
+  }
+  const diff = Math.round((pred.next - state.today)/86400000);
+  pa.innerHTML = `
+    <div class="pred-card">
+      <div class="pred-title">次回生理開始 <span class="countdown">${diff>0?diff+'日後':diff===0?'今日':Math.abs(diff)+'日前'}</span></div>
+      <div class="pred-sub">${dk(pred.next)} 〜 ${dk(pred.period[pred.period.length-1])}</div>
+    </div>
+    <div class="pred-card teal">
+      <div class="pred-title">推定排卵日 <span class="countdown teal">${dk(pred.ov)}</span></div>
+      <div class="pred-sub">妊娠しやすい期間：${dk(pred.fertile[0])} 〜 ${dk(pred.fertile[pred.fertile.length-1])}</div>
+    </div>`;
+
+  const ns = pred.next;
+  const phases = [
+    {offset:-7,col:'#e8769a',bg:'#fce9f0',label:'PMS期（生理前7日〜）',body:'気分の浮き沈み、食欲増加、むくみ、肌荒れが出やすい時期。'},
+    {offset:-3,col:'#e8a74b',bg:'#fdf3e3',label:'PMS強め（生理前3日〜）',body:'胸の張り、頭痛、腰痛が強まります。便秘も起きやすい。'},
+    {offset:0,col:'#e8769a',bg:'#fce9f0',label:'生理中',body:'生理痛、腰痛、疲れが出やすい時期。無理せず休もう。'},
+    {offset:7,col:'#4db89a',bg:'#e0f5ef',label:'卵胞期（生理後7日〜）',body:'体調が安定し気分が上向く。活動しやすい時期。'},
+    {offset:14,col:'#4db89a',bg:'#e0f5ef',label:'排卵期前後',body:'肌つやが良くなりやすい。軽い腹痛を感じることも。'},
+  ];
+  document.getElementById('sym-pred').innerHTML = `<div class="timeline">` + phases.map(p=>{
+    const date = new Date(ns.getTime()+p.offset*86400000);
+    const d = Math.round((date-state.today)/86400000);
+    const when = d>0?`${d}日後`:d===0?'今日':`${Math.abs(d)}日前`;
+    return `<div class="tl-item">
+      <div class="tl-dot" style="background:${p.col}"></div>
+      <div class="tl-head">${p.label}<span class="tl-when" style="background:${p.bg};color:${p.col}">${when}頃</span></div>
+      <div class="tl-body">${p.body}</div>
+    </div>`;
+  }).join('')+'</div>';
+}
+
+function renderFlowRow(id, current, fn) {
+  document.getElementById(id).innerHTML = ['なし','少','中','多'].map((l,i)=>
+    `<button class="flow-btn${current===i?' sel':''}" onclick="${fn}(${i})">${l}</button>`
+  ).join('');
+}
+function renderSymptomGrid(id, selected, fn) {
+  document.getElementById(id).innerHTML = SYMPTOMS.map(s=>
+    `<button class="symptom-chip${selected.includes(s.id)?' sel':''}" onclick="${fn}('${s.id}')">
+      <span class="chip-icon">${s.icon}</span>${s.label}
+    </button>`
+  ).join('');
+}
+function renderMoodGrid(id, current, fn) {
+  document.getElementById(id).innerHTML = MOODS.map(m=>
+    `<button class="mood-chip${current===m?' sel':''}" onclick="${fn}('${m.replace(/'/g,"\\'")}')">${m}</button>`
+  ).join('');
+}
+
+function render() { renderCalendar(); renderRecord(); renderPredict(); }
+
+// ---- MODE & SELECTION ----
+function setMode(mode) {
+  state.calMode = mode;
+  state.selectedDays = new Set();
+  document.getElementById('mode-view').classList.toggle('active', mode==='view');
+  document.getElementById('mode-select').classList.toggle('active', mode==='select');
+  document.getElementById('sel-bar').style.display = mode==='select' ? 'block' : 'none';
+  updateSelBar();
+  renderCalendar();
+}
+
+function updateSelBar() {
+  const n = state.selectedDays.size;
+  document.getElementById('sel-bar-text').textContent = `${n}日選択中`;
+}
+
+function handleDayTap(k) {
+  if (state.calMode === 'select') {
+    if (state.selectedDays.has(k)) state.selectedDays.delete(k);
+    else state.selectedDays.add(k);
+    updateSelBar();
+    renderCalendar();
+  } else {
+    openModal(k);
+  }
+}
+
+function clearSelection() {
+  state.selectedDays = new Set();
+  updateSelBar();
+  renderCalendar();
+}
+
+function confirmSelection() {
+  if (!state.selectedDays.size) { showToast('日付を選択してください'); return; }
+  state.selectedDays.forEach(k => {
+    if (!state.records[k]) state.records[k] = {};
+    state.records[k].period = true;
+    if (!state.cycles.find(c=>c.start===k)) {
+      state.cycles.push({start:k, end:null});
+    }
+  });
+  // try to merge consecutive days into cycles
+  rebuildCycles();
+  save();
+  const n = state.selectedDays.size;
+  state.selectedDays = new Set();
+  setMode('view');
+  render();
+  showToast(`✅ ${n}日分を記録しました`);
+}
+
+function rebuildCycles() {
+  const periodKeys = Object.keys(state.records).filter(k=>state.records[k].period).sort();
+  if (!periodKeys.length) { state.cycles = []; return; }
+  const cycles = [];
+  let start = periodKeys[0], prev = periodKeys[0];
+  for (let i=1;i<periodKeys.length;i++) {
+    const diff = (pk(periodKeys[i])-pk(prev))/86400000;
+    if (diff <= 2) { prev = periodKeys[i]; }
+    else { cycles.push({start, end:prev}); start = periodKeys[i]; prev = periodKeys[i]; }
+  }
+  cycles.push({start, end:prev});
+  state.cycles = cycles;
+}
+
+// ---- MODAL ----
+function openModal(k) {
+  currentModalKey = k;
+  const rec = state.records[k] || {};
+  modalSymptoms = (rec.symptoms||[]).map(label=>{ const s=SYMPTOMS.find(s=>s.label===label); return s?s.id:null; }).filter(Boolean);
+  modalMood = rec.mood||null;
+  modalFlow = rec.flow!=null ? rec.flow : null;
+
+  const isToday = k === dk(state.today);
+  document.getElementById('modal-title').textContent = isToday ? '今日の記録' : '過去の記録を編集';
+  document.getElementById('modal-date').textContent = fmtDate(k);
+
+  const tog = document.getElementById('modal-period-toggle');
+  tog.textContent = rec.period ? '✅ 生理日（タップで解除）' : '🩸 生理日として記録';
+  tog.className = 'big-toggle ' + (rec.period ? 'on' : 'off');
+
+  document.getElementById('note-modal').value = rec.note||'';
+  document.getElementById('modal-delete-btn').style.display = rec.period||rec.symptoms?.length||rec.mood||rec.note ? 'block' : 'none';
+
+  renderFlowRow('flow-row-modal', modalFlow, 'setModalFlow');
+  renderSymptomGrid('symptom-grid-modal', modalSymptoms, 'toggleModalSym');
+  renderMoodGrid('mood-grid-modal', modalMood, 'setModalMood');
+
+  document.getElementById('overlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal(e) {
+  if (e.target === document.getElementById('overlay')) closeModalDirect();
+}
+function closeModalDirect() {
+  document.getElementById('overlay').classList.remove('open');
+  document.body.style.overflow = '';
+  currentModalKey = null;
+}
+
+// ---- PERIOD TOGGLE ----
+function togglePeriod(key) {
+  const k = key || dk(state.today);
+  if (!state.records[k]) state.records[k] = {};
+  const rec = state.records[k];
+  rec.period = !rec.period;
+  rebuildCycles();
+  save();
+  render();
+  if (key) {
+    const tog = document.getElementById('modal-period-toggle');
+    tog.textContent = rec.period ? '✅ 生理日（タップで解除）' : '🩸 生理日として記録';
+    tog.className = 'big-toggle ' + (rec.period ? 'on' : 'off');
+    document.getElementById('modal-delete-btn').style.display = 'block';
+  }
+}
+
+// ---- RECORD SAVE / DELETE ----
+function saveRecord(key) {
+  const k = key || dk(state.today);
+  if (!state.records[k]) state.records[k] = {};
+  const rec = state.records[k];
+  if (key) {
+    rec.symptoms = modalSymptoms.map(id=>SYMPTOMS.find(s=>s.id===id).label);
+    rec.mood = modalMood;
+    rec.flow = modalFlow;
+    rec.note = document.getElementById('note-modal').value;
+  } else {
+    rec.symptoms = todaySymptoms.map(id=>SYMPTOMS.find(s=>s.id===id).label);
+    rec.mood = todayMood;
+    rec.flow = todayFlow;
+    rec.note = document.getElementById('note-today').value;
+  }
+  save(); render();
+  showToast('✅ 保存しました！');
+  if (key) closeModalDirect();
+}
+
+function deleteRecord(key) {
+  if (!key) return;
+  if (!confirm('この日の記録を削除しますか？')) return;
+  delete state.records[key];
+  rebuildCycles();
+  save(); render();
+  closeModalDirect();
+  showToast('🗑 削除しました');
+}
+
+// ---- STATE SETTERS ----
+function setTodayFlow(v) { todayFlow=v; renderFlowRow('flow-row-today',todayFlow,'setTodayFlow'); }
+function toggleTodaySym(id) { todaySymptoms.includes(id)?todaySymptoms=todaySymptoms.filter(s=>s!==id):todaySymptoms.push(id); renderSymptomGrid('symptom-grid-today',todaySymptoms,'toggleTodaySym'); }
+function setTodayMood(m) { todayMood=todayMood===m?null:m; renderMoodGrid('mood-grid-today',todayMood,'setTodayMood'); }
+function setModalFlow(v) { modalFlow=v; renderFlowRow('flow-row-modal',modalFlow,'setModalFlow'); }
+function toggleModalSym(id) { modalSymptoms.includes(id)?modalSymptoms=modalSymptoms.filter(s=>s!==id):modalSymptoms.push(id); renderSymptomGrid('symptom-grid-modal',modalSymptoms,'toggleModalSym'); }
+function setModalMood(m) { modalMood=modalMood===m?null:m; renderMoodGrid('mood-grid-modal',modalMood,'setModalMood'); }
+
+function syncTodayUI() {
+  const k = dk(state.today);
+  const rec = state.records[k]||{};
+  todaySymptoms = (rec.symptoms||[]).map(label=>{ const s=SYMPTOMS.find(s=>s.label===label); return s?s.id:null; }).filter(Boolean);
+  todayMood = rec.mood||null;
+  todayFlow = rec.flow!=null?rec.flow:null;
+}
+
+function switchTab(tab) {
+  ['calendar','record','predict'].forEach(t=>{
+    document.getElementById('sec-'+t).classList.toggle('active',t===tab);
+    document.getElementById('nav-'+t).classList.toggle('active',t===tab);
+  });
+}
+function changeMonth(dir) {
+  state.currentMonth = new Date(state.currentMonth.getFullYear(), state.currentMonth.getMonth()+dir, 1);
+  renderCalendar();
+}
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2500);
+}
+
+load();
+</script>
+</body>
+</html>
